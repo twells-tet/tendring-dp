@@ -77,6 +77,8 @@
       font-size: 0.85rem;
     }
 
+    .map-status[data-error="true"] { color: #8e2b1d; font-weight: 700; }
+
     .legend {
       display: flex;
       flex-wrap: wrap;
@@ -195,8 +197,8 @@
     <h1>COMMUTING TO PEOPLE'S HEALTH TRUST</h1>
   </header>
   <main>
-    <p class="intro">Explore the four locations and their connecting routes across London.</p>
-    <p class="visually-hidden" id="map-description">Interactive OpenStreetMap with four place markers, two green walking route lines, and a yellow Circle Line connector from Euston Square to Barbican Underground station. Use the map controls to zoom and pan. Each marker can be focused and opened for its place name and address.</p>
+    <p class="intro">Follow the Bangor to London Euston railway through Chester and Crewe, alongside local walking and Underground connections.</p>
+    <p class="visually-hidden" id="map-description">Interactive OpenStreetMap with seven place markers, two green walking routes, a yellow Circle Line connector, and a dark-blue Bangor to Euston railway route via Chester and Crewe. Use the map controls to zoom and pan. Each marker can be focused and opened for its place name and address.</p>
     <div class="map-frame">
       <div id="map" role="region" aria-label="Interactive map" aria-describedby="map-description" tabindex="0"></div>
       <p class="map-status" id="map-status" role="status" aria-live="polite">Loading map tiles...</p>
@@ -206,6 +208,7 @@
       <li><span class="location-swatch" aria-hidden="true"></span>Place markers</li>
       <li><span class="route-swatch" style="--swatch-color:#19834a;--swatch-style:solid" aria-hidden="true"></span>Walking</li>
       <li><span class="route-swatch" style="--swatch-color:#FFD300;--swatch-style:solid" aria-hidden="true"></span>Circle Line</li>
+      <li><span class="route-swatch" style="--swatch-color:#17365D;--swatch-style:solid" aria-hidden="true"></span>Rail: Bangor to Euston via Chester and Crewe</li>
     </ul>
 
     <ul class="places" aria-label="Map locations">
@@ -213,12 +216,14 @@
       <li><span class="location-swatch" aria-hidden="true"></span><div><strong>Euston Square</strong><small>North of the City area</small></div></li>
       <li><span class="location-swatch" aria-hidden="true"></span><div><strong>Barbican Underground station</strong><small>Circle Line stop</small></div></li>
       <li><span class="location-swatch" aria-hidden="true"></span><div><strong>People’s Health Trust</strong><small>110 Golden Lane, London, EC1Y 0TG</small></div></li>
+      <li><span class="location-swatch" aria-hidden="true"></span><div><strong>Bangor railway station</strong><small>Bangor, Gwynedd</small></div></li>
+      <li><span class="location-swatch" aria-hidden="true"></span><div><strong>Chester railway station</strong><small>North Wales Main Line connection</small></div></li>
+      <li><span class="location-swatch" aria-hidden="true"></span><div><strong>Crewe railway station</strong><small>West Coast Main Line connection</small></div></li>
     </ul>
 
     <p class="source">
-      Station coordinates: <a href="https://api.tfl.gov.uk/Line/circle/StopPoints">TfL Circle Line station data</a>.
-      Route lines are schematic, not turn-by-turn directions.
-      Basemap © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+      Underground coordinates: <a href="https://api.tfl.gov.uk/Line/circle/StopPoints">TfL Circle Line station data</a>.
+      Railway geometry and basemap: <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a> (ODbL).
     </p>
   </main>
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -229,7 +234,10 @@
       { name: "Euston Station", lat: 51.5288526, lon: -0.1341909 },
       { name: "Euston Square", lat: 51.525604, lon: -0.135829 },
       { name: "Barbican Underground station", address: "Circle Line", lat: 51.520275, lon: -0.097993 },
-      { name: "People’s Health Trust", address: "110 Golden Lane, London, EC1Y 0TG", lat: 51.523494, lon: -0.0951515 }
+      { name: "People’s Health Trust", address: "110 Golden Lane, London, EC1Y 0TG", lat: 51.523494, lon: -0.0951515 },
+      { name: "Bangor railway station", address: "Bangor, Gwynedd", lat: 53.2226448, lon: -4.135518 },
+      { name: "Chester railway station", address: "Chester", lat: 53.1967267, lon: -2.8807969 },
+      { name: "Crewe railway station", address: "Crewe", lat: 53.0896012, lon: -2.4338407 }
     ];
     const routes = [
       {
@@ -270,7 +278,23 @@
       return content;
     }
 
-    function addMapData() {
+    async function addMapData() {
+      const railResponse = await fetch("./bangor-euston-rail.geojson");
+      if (!railResponse.ok) {
+        throw new Error(`Railway geometry returned HTTP ${railResponse.status}`);
+      }
+      const railFeature = await railResponse.json();
+      if (
+        !railFeature ||
+        railFeature.type !== "Feature" ||
+        !railFeature.geometry ||
+        railFeature.geometry.type !== "LineString" ||
+        !Array.isArray(railFeature.geometry.coordinates) ||
+        railFeature.geometry.coordinates.length < 2
+      ) {
+        throw new Error("Railway geometry is invalid");
+      }
+
       const allLayers = L.featureGroup();
       routes.forEach((route) => {
         L.polyline(route.positions, {
@@ -290,6 +314,28 @@
           lineJoin: "round"
         }).addTo(map);
       });
+      const railOutline = L.geoJSON(railFeature, {
+        style: {
+          color: "#ffffff",
+          weight: 8,
+          opacity: 0.9,
+          interactive: false,
+          lineCap: "round",
+          lineJoin: "round"
+        }
+      }).addTo(map);
+      const railLine = L.geoJSON(railFeature, {
+        style: {
+          color: "#17365D",
+          weight: 4,
+          opacity: 1,
+          interactive: false,
+          lineCap: "round",
+          lineJoin: "round"
+        }
+      }).addTo(map);
+      allLayers.addLayer(railOutline);
+      allLayers.addLayer(railLine);
       places.forEach((place) => {
         const marker = L.circleMarker([place.lat, place.lon], {
           radius: 5,
@@ -322,10 +368,14 @@
       });
 
       map.fitBounds(allLayers.getBounds().pad(0.06), { maxZoom: 13 });
-      status.textContent = "Map loaded with four place markers, two walking routes, and one Circle Line route.";
+      status.textContent = "Map loaded with seven place markers, two walking routes, one Circle Line route, and the Bangor to Euston rail route.";
     }
 
-    addMapData();
+    addMapData().catch((error) => {
+      console.error("Could not load map geometry.", error);
+      status.dataset.error = "true";
+      status.textContent = `Map data could not be loaded: ${error.message}`;
+    });
   </script>
 </body>
 </html>
